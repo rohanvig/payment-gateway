@@ -1,0 +1,80 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  passwordHash String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  cards        Card[]
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model Card {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  lastFour        String
+  cardholderName  String
+  expiryMonth     Int
+  expiryYear      Int
+  token           String   @unique
+  createdAt       DateTime @default(now())
+
+  transactions Transaction[]
+
+  @@map("cards")
+}
+
+enum TransactionStatus {
+  INITIATED
+  PROCESSING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  RETRYING
+}
+
+model Transaction {
+  id             String            @id @default(uuid())
+  userId         String
+  user           User              @relation(fields: [userId], references: [id])
+  cardToken      String
+  card           Card              @relation(fields: [cardToken], references: [token])
+  amount         Decimal           @db.Decimal(10, 2)
+  currency       String            @default("USD")
+  status         TransactionStatus @default(INITIATED)
+  idempotencyKey String?           @unique
+  authorizationCode String?
+  
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  history TransactionHistory[]
+
+  @@map("transactions")
+}
+
+model TransactionHistory {
+  id            String            @id @default(uuid())
+  transactionId String
+  transaction   Transaction       @relation(fields: [transactionId], references: [id])
+  fromStatus    TransactionStatus?
+  toStatus      TransactionStatus
+  reason        String?
+  metadata      Json?
+  createdAt     DateTime          @default(now())
+
+  @@map("transaction_history")
+}
