@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { BankMockService } from './bank-mock.service';
 
 @Module({
-  providers: [BankMockService]
+  providers: [BankMockService],
+  exports: [BankMockService],
 })
 export class BankMockModule { }

@@ -49,7 +49,17 @@ async function bootstrap() {
 - Rate Limiting & Correlation ID tracing`,
     )
     .setVersion('1.0')
-    .addBearerAuth()
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        name: 'JWT',
+        description: 'Enter JWT token',
+        in: 'header',
+      },
+      'JWT-auth',
+    )
     .addTag('Authentication', 'Register and login endpoints')
     .addTag('Cards', 'Card management (add, list, delete)')
     .addTag('Payments', 'Payment processing endpoints')

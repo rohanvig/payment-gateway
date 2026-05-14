@@ -31,8 +31,8 @@ export class LoggingInterceptor implements NestInterceptor {
     const res = ctx.getResponse<Response>();
 
     const { method, url } = req;
-    const correlationId = req.headers['x-correlation-id'] as string || 'N/A';
-    const userId = (req as any).user?.userId || 'anonymous';
+    const correlationId = (req.headers['x-correlation-id'] as string) || 'N/A';
+    const userId = req.user?.userId || 'anonymous';
     const startTime = Date.now();
 
     this.logger.log({

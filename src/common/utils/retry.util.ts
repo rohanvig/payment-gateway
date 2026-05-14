@@ -8,11 +8,11 @@ import { BankError } from '../../bank-mock/bank-mock.service';
  * - NO RETRY: Insufficient funds, Invalid card, Card expired, Declined by issuer, HTTP 4xx
  */
 export function isRetryableError(error: BankError | string): boolean {
-  const retryableErrors: string[] = [
+  const retryableErrors: (BankError | string)[] = [
     BankError.NETWORK_TIMEOUT,
     BankError.RATE_LIMIT_EXCEEDED,
   ];
-  return retryableErrors.includes(error as BankError);
+  return retryableErrors.includes(error);
 }
 
 /**

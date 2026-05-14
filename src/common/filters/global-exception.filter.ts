@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 /**
@@ -35,23 +36,26 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const exRes = exception.getResponse();
-      message =
-        typeof exRes === 'string'
-          ? exRes
-          : (exRes as any).message || exception.message;
-      error = (exRes as any).error || HttpStatus[status];
+
+      if (typeof exRes === 'string') {
+        message = exRes;
+      } else if (typeof exRes === 'object' && exRes !== null) {
+        const body = exRes as Record<string, any>;
+        message = body.message || exception.message;
+        error = body.error || HttpStatus[status];
+      }
     }
-    // ── Prisma Unique Constraint Violation ────────────────────
-    else if (this.isPrismaError(exception, 'P2002')) {
-      status = HttpStatus.CONFLICT;
-      message = 'A record with this value already exists';
-      error = 'CONFLICT';
-    }
-    // ── Prisma Record Not Found ───────────────────────────────
-    else if (this.isPrismaError(exception, 'P2025')) {
-      status = HttpStatus.NOT_FOUND;
-      message = 'Record not found';
-      error = 'NOT_FOUND';
+    // ── Prisma Known Request Errors ───────────────────────────
+    else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+      if (exception.code === 'P2002') {
+        status = HttpStatus.CONFLICT;
+        message = 'A record with this value already exists';
+        error = 'CONFLICT';
+      } else if (exception.code === 'P2025') {
+        status = HttpStatus.NOT_FOUND;
+        message = 'Record not found';
+        error = 'NOT_FOUND';
+      }
     }
     // ── Generic / Unknown Errors ─────────────────────────────
     else if (exception instanceof Error) {
@@ -92,13 +96,5 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       path: req.url,
     });
   }
-
-  private isPrismaError(exception: unknown, code: string): boolean {
-    return (
-      typeof exception === 'object' &&
-      exception !== null &&
-      'code' in exception &&
-      (exception as any).code === code
-    );
-  }
 }
+
