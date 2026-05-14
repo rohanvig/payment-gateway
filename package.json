@@ -1,8 +1,8 @@
 {
-  "name": "assessment-nestjs",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "name": "payment-provider-service",
+  "version": "1.0.0",
+  "description": "Payment Provider Service",
+  "author": "Rohan",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {

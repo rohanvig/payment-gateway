@@ -1,15 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 /**
- * MetricsStore
- *
- * An in-memory store for tracking real-time payment metrics.
- * In a production system, this would be backed by Redis or Prometheus.
- *
- * Tracks:
- * - Total requests processed
- * - Total successful payments (CAPTURED)
- * - Cumulative response time (for avg calculation)
+ * In-memory store for tracking real-time payment metrics.
  */
 @Injectable()
 export class MetricsStore {

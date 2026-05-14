@@ -8,9 +8,7 @@ export class TransactionsService {
 
   constructor(private prisma: PrismaService) {}
 
-  /**
-   * Creates a new transaction in the INITIATED state.
-   */
+
   async create(data: {
     userId: string;
     cardToken: string;
@@ -30,10 +28,7 @@ export class TransactionsService {
     });
   }
 
-  /**
-   * Transitions a transaction to a new state and records the event in history.
-   * This is the core of the state machine — every state change is immutably logged.
-   */
+
   async transition(
     transactionId: string,
     from: TransactionStatus,
@@ -44,9 +39,7 @@ export class TransactionsService {
       `Transaction ${transactionId}: ${from} → ${to}${meta?.reason ? ` (${meta.reason})` : ''}`,
     );
 
-    // Run both updates atomically in a transaction
     return this.prisma.$transaction([
-      // 1. Update current status on transaction record
       this.prisma.transaction.update({
         where: { id: transactionId },
         data: {
@@ -54,7 +47,6 @@ export class TransactionsService {
           ...(meta?.authorizationCode && { authorizationCode: meta.authorizationCode }),
         },
       }),
-      // 2. Append a history event — this is the audit trail
       this.prisma.transactionHistory.create({
         data: {
           transactionId,
@@ -67,10 +59,7 @@ export class TransactionsService {
     ]);
   }
 
-  /**
-   * Finds a transaction by its idempotency key.
-   * Used to detect and short-circuit duplicate payment requests.
-   */
+
   async findByIdempotencyKey(key: string) {
     return this.prisma.transaction.findUnique({
       where: { idempotencyKey: key },
@@ -78,9 +67,7 @@ export class TransactionsService {
     });
   }
 
-  /**
-   * Returns full transaction details including state history.
-   */
+
   async findById(id: string) {
     return this.prisma.transaction.findUnique({
       where: { id },
@@ -88,9 +75,7 @@ export class TransactionsService {
     });
   }
 
-  /**
-   * Returns all transactions for a given user.
-   */
+
   async findByUser(userId: string) {
     return this.prisma.transaction.findMany({
       where: { userId },
@@ -99,9 +84,7 @@ export class TransactionsService {
     });
   }
 
-  /**
-   * Returns aggregate stats for the metrics endpoint.
-   */
+
   async getStats() {
     const [total, successful] = await Promise.all([
       this.prisma.transaction.count(),

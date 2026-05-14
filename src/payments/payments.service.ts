@@ -23,28 +23,10 @@ export class PaymentsService {
     private metricsStore: MetricsStore,
   ) {}
 
-  /**
-   * Main payment processing method.
-   *
-   * Full flow:
-   * 1. Idempotency check — return cached result if duplicate key
-   * 2. Authenticate card token ownership
-   * 3. Create transaction in INITIATED state
-   * 4. Transition to PROCESSING
-   * 5. Call mock bank API with retry logic (exponential backoff)
-   * 6. Transition to AUTHORIZED → CAPTURED (success) or FAILED (failure)
-   *
-   * State Machine:
-   * INITIATED → PROCESSING → AUTHORIZED → CAPTURED  (happy path)
-   * INITIATED → PROCESSING → RETRYING  → PROCESSING → ... → CAPTURED or FAILED
-   * INITIATED → PROCESSING → FAILED  (permanent failure, no retry)
-   */
-  async processPayment(userId: string, dto: CreatePaymentDto, correlationId: string) {
-    const paymentStartTime = Date.now(); // Track total payment duration for metrics
 
-    // ─────────────────────────────────────────────────
-    // STEP 1: Idempotency Check
-    // ─────────────────────────────────────────────────
+  async processPayment(userId: string, dto: CreatePaymentDto, correlationId: string) {
+    const paymentStartTime = Date.now();
+
     if (dto.idempotencyKey) {
       const existing = await this.transactionsService.findByIdempotencyKey(dto.idempotencyKey);
       if (existing) {
@@ -58,14 +40,8 @@ export class PaymentsService {
       }
     }
 
-    // ─────────────────────────────────────────────────
-    // STEP 2: Authenticate card token ownership
-    // ─────────────────────────────────────────────────
     await this.cardsService.validateCardOwnership(dto.cardToken, userId);
 
-    // ─────────────────────────────────────────────────
-    // STEP 3: Create transaction (INITIATED)
-    // ─────────────────────────────────────────────────
     const transaction = await this.transactionsService.create({
       userId,
       cardToken: dto.cardToken,
@@ -83,24 +59,15 @@ export class PaymentsService {
       currency: dto.currency,
     });
 
-    // ─────────────────────────────────────────────────
-    // STEP 4: INITIATED → PROCESSING
-    // ─────────────────────────────────────────────────
     await this.transactionsService.transition(
       transaction.id,
       TransactionStatus.INITIATED,
       TransactionStatus.PROCESSING,
     );
 
-    // ─────────────────────────────────────────────────
-    // STEP 5: Call Bank API with Exponential Backoff Retry
-    // ─────────────────────────────────────────────────
-    // currentStatus tracks what state the transaction is CURRENTLY in,
-    // so the FAILED transition always uses the correct fromStatus.
     let currentStatus: TransactionStatus = TransactionStatus.PROCESSING;
     let lastError: BankError | null = null;
     let attempt = 0;
-    // MAX_RETRY_ATTEMPTS = 3 means: 1 initial attempt + 3 retries = 4 total bank calls
     while (attempt <= MAX_RETRY_ATTEMPTS) {
       try {
         const bankCallStart = Date.now();
@@ -120,7 +87,6 @@ export class PaymentsService {
           error: bankResponse.error || null,
         });
 
-        // ── SUCCESS PATH ──────────────────────────────
         if (bankResponse.success) {
           // PROCESSING → AUTHORIZED
           await this.transactionsService.transition(
@@ -138,7 +104,6 @@ export class PaymentsService {
             { reason: 'Auto-captured after authorization' },
           );
 
-          // FIX #1: Record success in metrics
           const totalDuration = Date.now() - paymentStartTime;
           this.metricsStore.record(true, totalDuration);
 
@@ -153,12 +118,10 @@ export class PaymentsService {
           return this.transactionsService.findById(transaction.id);
         }
 
-        // ── FAILURE PATH ──────────────────────────────
         const error = bankResponse.error!;
         lastError = error;
 
         if (!isRetryableError(error)) {
-          // Permanent failure — break immediately, do NOT retry
           this.logger.warn({
             message: 'Non-retryable bank error — failing immediately',
             correlationId,
@@ -169,7 +132,6 @@ export class PaymentsService {
           break; // Exit loop — currentStatus is PROCESSING, proceed to FAILED below
         }
 
-        // Retryable error — only transition to RETRYING if we have retries left
         if (attempt < MAX_RETRY_ATTEMPTS) {
           const delay = calculateBackoffDelay(attempt);
 
@@ -182,7 +144,6 @@ export class PaymentsService {
             retryDelayMs: delay,
           });
 
-          // PROCESSING → RETRYING (FIX #2: use currentStatus for fromStatus)
           await this.transactionsService.transition(
             transaction.id,
             currentStatus,
@@ -205,7 +166,6 @@ export class PaymentsService {
           );
           currentStatus = TransactionStatus.PROCESSING;
         } else {
-          // Last attempt exhausted — log, but don't transition to RETRYING
           this.logger.warn({
             message: 'All retry attempts exhausted',
             correlationId,
@@ -217,7 +177,6 @@ export class PaymentsService {
 
         attempt++;
       } catch (err) {
-        // Unexpected runtime error — treat as network timeout (retryable)
         this.logger.error({
           message: 'Unexpected error during bank API call',
           correlationId,
@@ -230,13 +189,9 @@ export class PaymentsService {
       }
     }
 
-    // ─────────────────────────────────────────────────
-    // STEP 6: All attempts exhausted → FAILED
-    // currentStatus is always PROCESSING here (guaranteed by the loop logic above)
-    // ─────────────────────────────────────────────────
     await this.transactionsService.transition(
       transaction.id,
-      currentStatus,    // FIX #2: use tracked currentStatus, not hardcoded PROCESSING
+      currentStatus,
       TransactionStatus.FAILED,
       {
         reason: lastError || 'Unknown error after all attempts',
@@ -244,7 +199,6 @@ export class PaymentsService {
       },
     );
 
-    // FIX #1: Record failure in metrics
     const totalDuration = Date.now() - paymentStartTime;
     this.metricsStore.record(false, totalDuration);
 

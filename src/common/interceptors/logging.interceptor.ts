@@ -9,18 +9,7 @@ import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import type { Request, Response } from 'express';
 
-/**
- * LoggingInterceptor
- *
- * Automatically logs every incoming request and outgoing response with:
- * - correlationId (from middleware)
- * - HTTP method & URL
- * - userId (if authenticated)
- * - Response status code
- * - Total request duration in ms
- *
- * This satisfies the "Log Format" requirement from the assignment spec.
- */
+
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');

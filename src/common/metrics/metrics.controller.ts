@@ -4,11 +4,7 @@ import { MetricsStore } from './metrics.store';
 import { TransactionsService } from '../../transactions/transactions.service';
 
 /**
- * MetricsController
- *
- * Exposes GET /metrics — a public endpoint for system observability.
- * Returns live stats: transaction counts, success rate, avg response time.
- * This endpoint is intentionally public (no JWT) for ops/monitoring tools.
+ * Controller to expose system observability metrics.
  */
 @ApiTags('Observability')
 @Controller('metrics')
